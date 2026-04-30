@@ -1,0 +1,26 @@
+from machine import Pin
+import time
+
+# GPIO Pin Configuration for Buzzer
+BUZZER = Pin(22, Pin.OUT)  # Replace 22 with the GPIO pin connected to your buzzer
+
+def test_buzzer():
+    print("Testing buzzer...")
+
+    for _ in range(5):  # Test buzzer 5 times
+        print("Buzzer ON")
+        BUZZER.value(1)  # Turn on the buzzer
+        time.sleep(1)    # Keep it on for 1 second
+
+        print("Buzzer OFF")
+        BUZZER.value(0)  # Turn off the buzzer
+        time.sleep(1)    # Wait for 1 second
+
+    print("Buzzer test complete.")
+
+try:
+    test_buzzer()
+except KeyboardInterrupt:
+    print("Test interrupted. Turning off buzzer...")
+    BUZZER.value(0)  # Ensure the buzzer is turned off
+
