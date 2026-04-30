@@ -1,0 +1,121 @@
+import time
+import network
+import urequests
+from machine import Pin, PWM, time_pulse_us
+
+# WiFi credentials
+SSID = "rien"
+PASSWORD = "babynurien"
+
+# FavorIoT API
+FAVORIOT_URL = "http://apiv2.favoriot.com/v2/streams"
+API_KEY = "HpT1gwKvsabAQkweQmNl3RzKFmmo6Aw7"
+DEVICE_ID = "smart_monitoring@nurienbella03"
+
+# GPIO Pin Configuration
+# Ultrasonic A + Servo Motor
+TRIG_A = Pin(22, Pin.OUT)
+ECHO_A = Pin(23, Pin.IN)
+SERVO_PIN = PWM(Pin(21), freq=50)
+
+def connect_wifi():
+    """
+    Connect to WiFi network.
+    """
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    wlan.connect(SSID, PASSWORD)
+    while not wlan.isconnected():
+        print("Connecting to WiFi...")
+        time.sleep(1)
+    print("Connected to WiFi!")
+    print("IP Address:", wlan.ifconfig()[0])
+
+def send_to_favoriot(status, distance):
+    """
+    Send data to FavorIoT.
+    """
+    headers = {
+        "Content-Type": "application/json",
+        "apikey": API_KEY
+    }
+    payload = {
+        "device_developer_id": DEVICE_ID,
+        "data": {
+            "status": status,
+            "distance": distance
+        }
+    }
+    try:
+        print(f"Sending payload to FavorIoT: {payload}")
+        response = urequests.post(FAVORIOT_URL, json=payload, headers=headers)
+        print("Data sent to FavorIoT:", response.text)
+    except Exception as e:
+        print(f"[ERROR] Failed to send data to FavorIoT: {e}")
+
+def measure_distance(trig, echo):
+    """
+    Measure distance using ultrasonic sensor.
+    """
+    trig.value(0)
+    time.sleep_us(2)
+    trig.value(1)
+    time.sleep_us(10)
+    trig.value(0)
+
+    try:
+        duration = time_pulse_us(echo, 1)
+        distance = (duration * 0.0343) / 2  # Convert to cm
+        return distance
+    except OSError:
+        return 999  # Invalid reading
+
+def set_servo_angle(angle):
+    """
+    Control servo motor to open or close lid.
+    """
+    if angle < 0:
+        angle = 0
+    elif angle > 180:
+        angle = 180
+    duty = int((angle / 180 * (115 - 40)) + 40)
+    SERVO_PIN.duty(duty)
+
+def handle_ultrasonic_a():
+    """
+    Handle Ultrasonic A for obstacle detection and servo motor control.
+    """
+    distance = measure_distance(TRIG_A, ECHO_A)
+    if distance == 999:
+        print("[ERROR] Invalid distance reading for Ultrasonic A.")
+        return
+
+    print(f"Ultrasonic A - Distance: {distance:.2f} cm")
+
+    if distance < 20:  # Obstacle detected
+        print("Opening dustbin lid (moving to 180 degrees)")
+        set_servo_angle(180)  # Open lid
+        time.sleep(3)  # Wait 3 seconds
+        print("Closing dustbin lid (moving to 0 degrees)")
+        set_servo_angle(0)  # Close lid
+
+def mock_send_bin_almost_full():
+    """
+    Mock function to send Bin ALMOST FULL status to FavorIoT.
+    """
+    print("Bin have SPACE. Be ready to collect.")
+    send_to_favoriot("Bin HAVE SPACE", 5.50)  # Mocked distance of 5.5 cm
+
+def main():
+    connect_wifi()
+    while True:
+        handle_ultrasonic_a()  # Handle hand detection and servo motor
+        mock_send_bin_almost_full()  # Mock sending Bin ALMOST FULL status
+        time.sleep(5)  # Wait before next cycle
+
+try:
+    main()
+except KeyboardInterrupt:
+    print("Program interrupted. Turning off components...")
+    SERVO_PIN.deinit()
+
