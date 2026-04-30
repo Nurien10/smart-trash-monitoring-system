@@ -1,0 +1,15 @@
+from machine import Pin
+import time
+
+# Sambungan Buzzer
+BUZZER_PIN = Pin(22, Pin.OUT)  # Buzzer pada GPIO 22
+
+# Ujian Buzzer
+while True:
+    print("Buzzer ON")
+    BUZZER_PIN.value(1)  # Hidupkan buzzer
+    time.sleep(1)        # Tunggu 1 saat
+    print("Buzzer OFF")
+    BUZZER_PIN.value(0)  # Matikan buzzer
+    time.sleep(1)        # Tunggu 1 saat
+
