@@ -1,0 +1,105 @@
+from machine import Pin, time_pulse_us
+import time
+import network
+import urequests
+
+# WiFi credentials
+SSID = "alwaniirdina_"
+PASSWORD = "12345678"
+
+# FavorIoT API
+FAVORIOT_URL = "https://apiv2.favoriot.com/v2/streams"
+API_KEY = "Lkf1fZlEhTeMWVuFSSk2T5GLl6A4MJLF"
+DEVICE_ID = "smart_trash_level@s65465"
+
+# GPIO Pin Configuration for Ultrasonic Sensor B
+TRIG_B = Pin(18, Pin.OUT)
+ECHO_B = Pin(19, Pin.IN)
+
+# Buzzer
+BUZZER = Pin(22, Pin.OUT)  # Buzzer
+
+# Total height from sensor to the ground
+SENSOR_HEIGHT = 13.50  # cm
+
+# Connect to WiFi
+def connect_wifi():
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    wlan.connect(SSID, PASSWORD)
+    while not wlan.isconnected():
+        print("Connecting to WiFi...")
+        time.sleep(1)
+    print("Connected to WiFi!")
+    print("IP Address:", wlan.ifconfig()[0])
+
+# Measure distance using Ultrasonic Sensor
+def measure_distance():
+    TRIG_B.value(0)
+    time.sleep_us(2)
+    TRIG_B.value(1)
+    time.sleep_us(10)
+    TRIG_B.value(0)
+
+    try:
+        duration = time_pulse_us(ECHO_B, 1)
+        distance = (duration * 0.0343) / 2  # Convert to cm
+        if 0 < distance <= SENSOR_HEIGHT:  # Valid readings only
+            return distance
+        return 999  # Invalid reading
+    except OSError:
+        return 999  # Timeout or error
+
+# Send data to FavorIoT
+def send_to_favoriot(status, trash_height):
+    headers = {
+        "Content-Type": "application/json",
+        "apikey": API_KEY
+    }
+    payload = {
+        "device_developer_id": DEVICE_ID,
+        "data": {
+            "status": status,
+            "trash_height": trash_height
+        }
+    }
+    try:
+        response = urequests.post(FAVORIOT_URL, json=payload, headers=headers)
+        print("Data sent to FavorIoT:", response.text)
+    except Exception as e:
+        print("Error sending data:", e)
+
+# Main program
+def main():
+    connect_wifi()
+    while True:
+        # Measure distance from sensor to trash
+        distance_to_ground = measure_distance()
+        trash_height = SENSOR_HEIGHT - distance_to_ground
+
+        print(f"Measured trash height: {trash_height:.2f} cm")
+        
+        # Logic for handling trash levels
+        if trash_height <= 4.00:  # Bin has space
+            print("Bin has SPACE. Buzzer OFF.")
+            BUZZER.value(0)  # Buzzer OFF
+            send_to_favoriot("Bin has SPACE", trash_height)
+        elif 4.00 < trash_height <= 8.00:  # Bin almost full
+            print("Bin ALMOST FULL. Buzzer OFF.")
+            BUZZER.value(0)  # Buzzer OFF
+            send_to_favoriot("Bin ALMOST FULL", trash_height)
+        elif 8.00 < trash_height <= 12.00:  # Bin is full
+            print("Bin is FULL. Buzzer ON.")
+            BUZZER.value(1)  # Buzzer ON
+            send_to_favoriot("Bin is FULL", trash_height)
+
+        time.sleep(5)  # Delay before next measurement
+
+# Ensure cleanup when program is stopped
+try:
+    if __name__ == "__main__":
+        main()
+except KeyboardInterrupt:
+    print("Program interrupted. Turning off components...")
+    BUZZER.value(0)  # Ensure buzzer is OFF
+
