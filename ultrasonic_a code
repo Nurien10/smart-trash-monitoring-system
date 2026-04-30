@@ -1,0 +1,54 @@
+from machine import Pin, PWM,me_pulse_us
+import time
+
+# Konfigurasi servo pada GPIO 21 dengan frekuensi 50Hz
+SERVO_PIN = PWM(Pin(21), freq=50)
+
+def set_servo_angle(angle):
+    # Pastikan sudut berada dalam julat yang sah
+    if angle < 0:
+        angle = 0
+    elif angle > 180:
+        angle = 180
+    
+    # Kira duty cycle untuk motor servo
+    duty = int((angle / 180 * (115 - 40)) + 40)
+    SERVO_PIN.duty(duty)
+
+# Konfigurasi pin untuk sensor ultrasonik
+TRIG_PIN = Pin(22, Pin.OUT)
+ECHO_PIN = Pin(23, Pin.IN)
+
+def get_distance():
+    # Hantar isyarat ultrasonik
+    TRIG_PIN.value(1)
+    time.sleep_us(10)
+    TRIG_PIN.value(0)
+
+    # Tunggu isyarat echo
+    duration = time_pulse_us(ECHO_PIN, 1)
+    
+    # Kira jarak dalam cm
+    distance = duration * 0.034 / 2
+    return distance
+
+try:
+    while True:
+        distance = get_distance()
+        print("Distance:", distance, "cm")
+
+        # Jika jarak kurang dari 20 cm, buka penutup tong sampah
+        if distance < 20:
+            print("Opening dustbin lid (moving to 180 degrees)")
+            set_servo_angle(180)  # Gerakkan ke 180 darjah (buka)
+            time.sleep(3)  # Tunggu 5 saat
+
+            print("Closing dustbin lid (moving to 0 degrees)")
+            set_servo_angle(0)  # Gerakkan ke 0 darjah (tutup)
+            time.sleep(3)  # Tunggu 3 saat
+
+        time.sleep(0.5)  # Tunggu sebelum pengukuran seterusnya
+
+except KeyboardInterrupt:
+    print("Program Stop.")
+    SERVO_PIN.deinit()  # Hentikan isyarat PWM
