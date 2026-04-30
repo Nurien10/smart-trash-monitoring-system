@@ -1,0 +1,92 @@
+from machine import Pin, PWM
+import time
+import network
+import urequests
+
+# WiFi credentials
+SSID = "alwaniirdina_"
+PASSWORD = "12345678"
+
+# FavorIoT API
+FAVORIOT_URL = "https://apiv2.favoriot.com/v2/streams"
+API_KEY = "Lkf1fZlEhTeMWVuFSSk2T5GLl6A4MJLF"
+DEVICE_ID = "smart_trash_alert@s65465"
+
+# GPIO Pin Configuration
+TRIG_PIN = Pin(4, Pin.OUT)  # Ultrasonic Sensor Trig
+ECHO_PIN = Pin(5, Pin.IN)   # Ultrasonic Sensor Echo
+BUZZER_PIN = Pin(22, Pin.OUT)  # Buzzer
+
+# Connect to WiFi
+def connect_wifi():
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    wlan.connect(SSID, PASSWORD)
+    while not wlan.isconnected():
+        print("Connecting to WiFi...")
+        time.sleep(1)
+    print("Connected to WiFi!")
+    print("IP Address:", wlan.ifconfig()[0])
+
+# Measure distance using Ultrasonic Sensor
+def measure_distance():
+    TRIG_PIN.value(0)
+    time.sleep_us(2)
+    TRIG_PIN.value(1)
+    time.sleep_us(10)
+    TRIG_PIN.value(0)
+
+    while ECHO_PIN.value() == 0:
+        start = time.ticks_us()
+    while ECHO_PIN.value() == 1:
+        end = time.ticks_us()
+
+    duration = time.ticks_diff(end, start)
+    distance = (duration * 0.0343) / 2  # Convert time to distance in cm
+    return distance
+
+# Send data to FavorIoT
+def send_to_favoriot(status, distance):
+    headers = {
+        "Content-Type": "application/json",
+        "apikey": API_KEY
+    }
+    payload = {
+        "device_developer_id": DEVICE_ID,
+        "data": {
+            "status": status,
+            "distance": distance
+        }
+    }
+    try:
+        response = urequests.post(FAVORIOT_URL, json=payload, headers=headers)
+        print("Data sent to FavorIoT:", response.text)
+    except Exception as e:
+        print("Error sending data:", e)
+
+# Main program
+def main():
+    connect_wifi()
+    while True:
+        # Measure distance from sensor to trash
+        distance_to_trash = measure_distance()
+        print(f"Measured distance: {distance_to_trash:.2f} cm")
+
+        if distance_to_trash < 7.0:  # Bin has space
+            print(f"[DEBUG] Trash level below 7 cm. Buzzer OFF. Distance: {distance_to_trash:.2f} cm")
+            BUZZER_PIN.value(0)
+            send_to_favoriot("Bin has SPACE", distance_to_trash)
+        else:  # Bin is full
+            print(f"[DEBUG] Trash level exceeds 7 cm. Buzzer ON. Distance: {distance_to_trash:.2f} cm")
+            BUZZER_PIN.value(1)
+            send_to_favoriot("Bin is FULL", distance_to_trash)
+
+        time.sleep(5)  # Wait before next loop
+
+try:
+    if __name__ == "__main__":
+        main()
+except KeyboardInterrupt:
+    print("Program interrupted. Turning off buzzer...")
+    BUZZER_PIN.value(0)
+
