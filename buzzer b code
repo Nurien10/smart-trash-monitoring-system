@@ -1,0 +1,116 @@
+from machine import Pin, time_pulse_us
+import time
+import network
+import urequests
+
+# WiFi credentials
+SSID = "rien"
+PASSWORD = "babynurien"
+
+# FavorIoT API
+FAVORIOT_URL = "https://apiv2.favoriot.com/v2/streams"
+API_KEY = "Lkf1fZlEhTeMWVuFSSk2T5GLl6A4MJLF"
+DEVICE_ID = "smart_trash_level@s65465"
+
+# GPIO Pin Configuration for Ultrasonic Sensor B
+TRIG_B = Pin(18, Pin.OUT)
+ECHO_B = Pin(19, Pin.IN)
+
+# Buzzer
+BUZZER = Pin(22, Pin.OUT)
+
+# Jarak dari sensor ke dasar tong (cm)
+SENSOR_TO_BASE = 13.50
+
+def connect_wifi():
+    """
+    Connect to WiFi network.
+    """
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    wlan.connect(SSID, PASSWORD)
+    while not wlan.isconnected():
+        print("Connecting to WiFi...")
+        time.sleep(1)
+    print("Connected to WiFi!")
+    print("IP Address:", wlan.ifconfig()[0])
+
+def measure_distance():
+    """
+    Mengukur jarak dari ultrasonic sensor ke permukaan sampah.
+    """
+    TRIG_B.value(0)
+    time.sleep_us(2)
+    TRIG_B.value(1)
+    time.sleep_us(10)
+    TRIG_B.value(0)
+
+    try:
+        # Ukur waktu echo
+        duration = time_pulse_us(ECHO_B, 1)
+        # Konversi ke jarak (cm)
+        distance = (duration * 0.0343) / 2
+        return distance
+    except OSError:
+        return 999  # Jika ada kesalahan, return nilai 999 untuk invalid reading
+
+def send_to_favoriot(status, distance):
+    """
+    Mengirim data status tong sampah ke FavorIoT.
+    """
+    headers = {
+        "Content-Type": "application/json",
+        "apikey": API_KEY
+    }
+    payload = {
+        "device_developer_id": DEVICE_ID,
+        "data": {
+            "status": status,
+            "distance": distance
+        }
+    }
+    try:
+        response = urequests.post(FAVORIOT_URL, json=payload, headers=headers)
+        print("Data sent to FavorIoT:", response.text)
+    except Exception as e:
+        print("Error sending data:", e)
+
+def test_trash_status():
+    """
+    Menguji status tong sampah berdasarkan jarak dari sensor ke sampah.
+    """
+    print("Testing Ultrasonic Sensor B for Trash Status...")
+    
+    while True:
+        distance_to_trash = measure_distance()
+        
+        if distance_to_trash == 999:
+            print("[ERROR] Invalid distance reading. Check sensor connection.")
+            continue
+        
+        # Hitung tinggi sampah
+        trash_height = SENSOR_TO_BASE - distance_to_trash
+
+        # Tentukan status tong sampah berdasarkan tinggi sampah
+        if distance_to_trash > 7.00:  # Jarak > 7 cm
+            print(f"Bin has SPACE. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+            BUZZER.value(0)  # Pastikan buzzer mati
+            send_to_favoriot("Bin has SPACE", distance_to_trash)
+        elif 5.00 < distance_to_trash <= 7.00:  # Jarak antara 5 cm dan 7 cm
+            print(f"Bin is ALMOST FULL. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+            BUZZER.value(0)  # Pastikan buzzer mati
+            send_to_favoriot("Bin ALMOST FULL", distance_to_trash)
+        elif distance_to_trash <= 5.00:  # Jarak <= 5 cm
+            print(f"Bin is FULL. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+            BUZZER.value(1)  # Nyalakan buzzer
+            send_to_favoriot("Bin is FULL", distance_to_trash)
+
+        time.sleep(2)  # Tunggu 2 detik sebelum pengukuran berikutnya
+
+try:
+    connect_wifi()
+    test_trash_status()
+except KeyboardInterrupt:
+    print("Test interrupted. Turning off buzzer...")
+    BUZZER.value(0)  # Pastikan buzzer mati
+
