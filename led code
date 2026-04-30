@@ -1,0 +1,19 @@
+from machine import Pin
+import time
+
+# Konfigurasi LED pada GPIO 2
+LED_PIN = Pin(2, Pin.OUT)
+
+try:
+    while True:
+        print("LED ON")
+        LED_PIN.value(1)  # Hidupkan LED
+        time.sleep(1)  # Tunggu 1 saat
+        
+        print("LED OFF")
+        LED_PIN.value(0)  # Matikan LED
+        time.sleep(1)  # Tunggu 1 saat
+
+except KeyboardInterrupt:
+    print("Ujian LED dihentikan.")
+
