@@ -1,0 +1,60 @@
+from machine import Pin, time_pulse_us
+import time
+
+# GPIO Pin Configuration for Ultrasonic Sensor B
+TRIG_B = Pin(18, Pin.OUT)
+ECHO_B = Pin(19, Pin.IN)
+
+# Jarak dari sensor ke dasar tong (cm)
+SENSOR_TO_BASE = 13.50
+
+def measure_distance():
+    """
+    Mengukur jarak dari ultrasonic sensor ke permukaan sampah.
+    """
+    TRIG_B.value(0)
+    time.sleep_us(2)
+    TRIG_B.value(1)
+    time.sleep_us(10)
+    TRIG_B.value(0)
+
+    try:
+        # Ukur waktu echo
+        duration = time_pulse_us(ECHO_B, 1)
+        # Konversi ke jarak (cm)
+        distance = (duration * 0.0343) / 2
+        return distance
+    except OSError:
+        return 999  # Jika ada kesalahan, return nilai 999 untuk invalid reading
+
+def test_trash_status():
+    """
+    Menguji status tong sampah berdasarkan jarak dari sensor ke sampah.
+    """
+    print("Testing Ultrasonic Sensor B for Trash Status...")
+
+    while True:
+        distance_to_trash = measure_distance()
+        
+        if distance_to_trash == 999:
+            print("[ERROR] Invalid distance reading. Check sensor connection.")
+            continue
+        
+        # Hitung tinggi sampah
+        trash_height = SENSOR_TO_BASE - distance_to_trash
+
+        # Tentukan status tong sampah berdasarkan tinggi sampah
+        if distance_to_trash > 7.00:  # Jarak > 7 cm
+            print(f"Bin has SPACE. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+        elif 5.00 < distance_to_trash <= 7.00:  # Jarak antara 5 cm dan 7 cm
+            print(f"Bin is ALMOST FULL. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+        elif distance_to_trash <= 5.00:  # Jarak <= 5 cm
+            print(f"Bin is FULL. Distance: {distance_to_trash:.2f} cm, Height: {trash_height:.2f} cm")
+
+        time.sleep(2)  # Tunggu 2 detik sebelum pengukuran berikutnya
+
+try:
+    test_trash_status()
+except KeyboardInterrupt:
+    print("Test interrupted.")
+
