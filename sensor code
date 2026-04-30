@@ -1,0 +1,67 @@
+from machine import Pin, PWM
+import time
+
+# Ultrasonic Sensor Pins
+trigger = Pin(5, Pin.OUT)  # Trig pin
+echo = Pin(18, Pin.IN)     # Echo pin
+
+# IR Sensor Pin
+ir_sensor = Pin(19, Pin.IN)
+
+# Servo Motor Pin
+servo = PWM(Pin(21), freq=50)
+
+# LED Pins
+led_green = Pin(22, Pin.OUT)  # Green LED
+led_red = Pin(23, Pin.OUT)    # Red LED
+
+# Buzzer Pin
+buzzer = Pin(25, Pin.OUT)
+
+# Function to measure distance using Ultrasonic Sensor
+def measure_distance():
+    trigger.off()
+    time.sleep_us(2)
+    trigger.on()
+    time.sleep_us(10)
+    trigger.off()
+    
+    while echo.value() == 0:
+        start_time = time.ticks_us()
+    while echo.value() == 1:
+        end_time = time.ticks_us()
+    
+    duration = time.ticks_diff(end_time, start_time)
+    distance = (duration * 0.0343) / 2  # Convert to cm
+    return distance
+
+# Function to control Servo Motor (open/close lid)
+def open_lid():
+    servo.duty(40)  # Open the lid
+    time.sleep(2)
+    servo.duty(0)   # Close the lid
+
+# Main Loop
+while True:
+    # Measure distance
+    distance = measure_distance()
+    print("Distance:", distance, "cm")
+    
+    # Check IR Sensor for motion detection
+    if ir_sensor.value() == 1:  # Motion detected
+        print("Motion Detected!")
+        open_lid()
+    
+    # Control LEDs and Buzzer based on distance
+    if distance < 10:  # Bin is full
+        led_red.on()
+        led_green.off()
+        buzzer.on()
+        print("Bin is Full!")
+    else:  # Bin is empty or has average trash
+        led_red.off()
+        led_green.on()
+        buzzer.off()
+    
+    time.sleep(1)  # Delay for stability
+
